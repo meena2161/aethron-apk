@@ -1,6 +1,8 @@
 package com.aethron.app
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -55,5 +57,43 @@ class AethronAccessibilityService : AccessibilityService() {
             "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
             else -> false
         }
+    }
+
+    fun readScreenText(): String {
+        val root = rootInActiveWindow ?: return ""
+        val sb = StringBuilder()
+        collectText(root, sb)
+        return sb.toString().trim().take(2500)
+    }
+
+    private fun collectText(node: AccessibilityNodeInfo?, sb: StringBuilder) {
+        node ?: return
+        val t = node.text?.toString()?.trim()
+        val d = node.contentDescription?.toString()?.trim()
+        if (!t.isNullOrEmpty()) sb.append(t).append(" | ")
+        else if (!d.isNullOrEmpty()) sb.append(d).append(" | ")
+        for (i in 0 until node.childCount) {
+            collectText(node.getChild(i), sb)
+        }
+    }
+
+    fun scrollScreen(direction: String): Boolean {
+        val metrics = resources.displayMetrics
+        val w = metrics.widthPixels.toFloat()
+        val h = metrics.heightPixels.toFloat()
+        val startX = w / 2f
+        val (startY, endY) = if (direction.lowercase() == "up") {
+            Pair(h * 0.30f, h * 0.78f)
+        } else {
+            Pair(h * 0.78f, h * 0.30f)
+        }
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(startX, endY)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 320))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 }
