@@ -8,8 +8,11 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
@@ -89,6 +92,10 @@ class MainActivity : AppCompatActivity() {
                     "pressSystemButton" -> pressSystemButton(args.optString("action", ""))
                     "readNotifications" -> readNotifications()
                     "getDeviceInfo" -> getDeviceInfo()
+                    "readScreen" -> readScreen()
+                    "scrollScreen" -> scrollScreen(args.optString("direction", "down"))
+                    "startOverlay" -> startOverlay()
+                    "stopOverlay" -> stopOverlay()
                     else -> JSONObject().put("ok", false).put("message", "Unknown action: $name").toString()
                 }
             } catch (e: Exception) {
@@ -174,6 +181,40 @@ class MainActivity : AppCompatActivity() {
                 .put("batteryPercent", pct)
                 .put("charging", charging)
                 .toString()
+        }
+
+        private fun readScreen(): String {
+            val service = AethronAccessibilityService.instance
+                ?: return JSONObject().put("ok", false).put("message", "Enable AETHRON Accessibility Service in Settings").toString()
+            val screenText = service.readScreenText()
+            return JSONObject().put("ok", true).put("screenText", screenText).toString()
+        }
+
+        private fun scrollScreen(direction: String): String {
+            val service = AethronAccessibilityService.instance
+                ?: return JSONObject().put("ok", false).put("message", "Enable AETHRON Accessibility Service in Settings").toString()
+            val done = service.scrollScreen(direction)
+            return JSONObject().put("ok", done).put("output", "Scrolled $direction").toString()
+        }
+
+        private fun startOverlay(): String {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                context.startActivity(intent)
+                return JSONObject().put("ok", false).put("message", "Allow 'Display over other apps' permission and tap again").toString()
+            }
+            val intent = Intent(context, FloatingOverlayService::class.java)
+            context.startService(intent)
+            return JSONObject().put("ok", true).put("output", "Floating Orb started").toString()
+        }
+
+        private fun stopOverlay(): String {
+            val intent = Intent(context, FloatingOverlayService::class.java)
+            context.stopService(intent)
+            return JSONObject().put("ok", true).put("output", "Floating Orb stopped").toString()
         }
     }
 }
